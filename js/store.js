@@ -1,8 +1,11 @@
-/* Data layer: everything lives in this device's localStorage. No network, no accounts. */
+/* Data layer: everything lives on this device. No network, no accounts.
+   In a browser that is localStorage; in the iPhone app the lasting copy is
+   native storage, with localStorage as its mirror (see native.js). */
 
 import { locale, getLang, SHORT_MONTH, COMPACT_MONTH, SHORT_DATE, DAY_MONTH } from './i18n.js';
+import { isNative, nativeRead, nativeWrite } from './native.js';
 
-export const APP_VERSION = 'v51';
+export const APP_VERSION = 'v52';
 
 const STORAGE_KEY = 'rmu.v1';
 
@@ -23,6 +26,23 @@ const blank = () => ({ version: 1, settings: { ...DEFAULT_SETTINGS }, units: [],
 
 export const State = {
   data: blank(),
+
+  /* In the iPhone app, bring the native copy into localStorage before load().
+     The native copy wins: it is the one iOS cannot clear. If only the mirror
+     holds data, it is the newer one and is copied across instead. */
+  async hydrate() {
+    if (!isNative) return;
+    try {
+      const kept = await nativeRead(STORAGE_KEY);
+      if (kept !== null) localStorage.setItem(STORAGE_KEY, kept);
+      else {
+        const mirror = localStorage.getItem(STORAGE_KEY);
+        if (mirror !== null) await nativeWrite(STORAGE_KEY, mirror);
+      }
+    } catch (err) {
+      console.error('Could not read the native copy', err);
+    }
+  },
 
   load() {
     try {
@@ -48,7 +68,9 @@ export const State = {
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      const text = JSON.stringify(this.data);
+      localStorage.setItem(STORAGE_KEY, text);
+      nativeWrite(STORAGE_KEY, text);
       return true;
     } catch (err) {
       console.error('Could not save', err);
@@ -60,6 +82,19 @@ export const State = {
   replaceAll(d) {
     this.data = this.migrate(d);
     this.save();
+  },
+
+  /* Both copies, or the native one would bring everything back next launch.
+     Memory too: load() keeps what it has when nothing is stored, so the old
+     records stayed on screen and the next save wrote them all back. The
+     language stays for this session; the next launch detects it afresh. */
+  wipe() {
+    const lang = this.data.settings.lang;
+    localStorage.removeItem(STORAGE_KEY);
+    nativeWrite(STORAGE_KEY, null);
+    this.data = blank();
+    this.data.settings.lang = lang;
+    return this.data;
   }
 };
 

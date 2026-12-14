@@ -4,6 +4,10 @@ A phone-first web app for billing rental units for rent plus metered
 electricity and water. No framework, no build step, no dependencies — edit a
 file and reload. See `README.md` for what it does and how it is set up.
 
+The same files also ship as an iPhone app, inside a Capacitor shell in `ios/`.
+`package.json` exists only for that shell; the web app still has no
+dependencies. `js/native.js` holds everything that differs inside the app.
+
 ## Branching and releases
 
 `main` is what GitHub Pages serves, so it is the live app.
@@ -28,7 +32,7 @@ the cached copy and nobody sees the change; `tests/version.test.mjs` fails if
 the two drift apart. The version shows at the foot of Settings, which is how a
 user reports which build they are actually running.
 
-Run all four suites; they drive the real app in Chromium at phone size:
+Run all the suites; they drive the real app in Chromium at phone size:
 
 ```sh
 npx http-server -p 8765 -s .        # app suites
@@ -36,6 +40,7 @@ npx http-server -p 8766 -s -c-1 .   # update suite needs caching off
 OUT_DIR=/tmp/out node tests/app.test.mjs
 OUT_DIR=/tmp/out node tests/backup.test.mjs
 OUT_DIR=/tmp/out node tests/i18n.test.mjs
+OUT_DIR=/tmp/out node tests/native.test.mjs
 node tests/update.test.mjs
 node tests/version.test.mjs    # no server needed
 ```
@@ -104,3 +109,25 @@ visible there while every assertion passed.
   bill a save replaces used to happen before that question, so backing out
   would have destroyed it. All of it now runs in one `commit()` after the last
   answer.
+- **A new file under `js/` must also go into the precache list in `sw.js`.**
+  Every module is loaded by `import`, so one missing from the cache breaks the
+  whole web app offline while working fine online.
+- **Never touch `localStorage` directly; go through `State`.** In the iPhone
+  app the lasting copy is native storage, and `State.hydrate` copies it back
+  over localStorage at every launch. Erase-everything once called
+  `localStorage.removeItem` itself, which in the app would have brought every
+  record back on the next launch. It also left the records in memory, so even
+  on the web they stayed on screen and the next save wrote them back.
+  `State.wipe` clears all three.
+- **Don't `import` anything from `@capacitor/*` in `js/`.** That would need a
+  bundler. The shell injects `window.Capacitor.Plugins` before any script runs,
+  and `js/native.js` calls the plugins through it.
+- **A file leaves the iPhone app through the share sheet, and closing the
+  sheet is not a save.** `shareFile` resolves `'cancelled'` for that; the
+  backup must not record itself as taken then.
+- **The Capacitor CLI needs Node 24.** If the default `node` is older, run it as
+  `npx -y node@24 node_modules/.bin/cap sync ios`. Nothing can build or run the
+  Xcode project off a Mac; `tests/native.test.mjs` stands in for the shell.
+- **Don't write a fixed month into a test.** The suites create bills for
+  `billingMonth()`, which moves every month; a test that named November 2026 as
+  "the month after the first bill" broke the day December began.

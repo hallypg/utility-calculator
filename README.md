@@ -4,9 +4,10 @@ A small phone app for landlords who bill tenants for rent plus metered
 electricity and water. You key in each unit's meter readings, it works out the
 charges, and it produces an invoice image you can send straight into a chat.
 
-It is a web app that installs to the phone's home screen. **There are no
-accounts, no server and no running costs** — the data lives in the browser
-storage on the phone it is used on, and nothing is ever sent anywhere.
+It is a web app that installs to the phone's home screen, and the same code
+also ships as an iPhone app (see [The iPhone app](#the-iphone-app)). **There
+are no accounts and no server** — the data lives on the phone it is used on,
+and nothing is ever sent anywhere.
 
 ## What it does
 
@@ -147,13 +148,20 @@ styles.css              all styling, light and dark
 js/store.js             data model, storage, calculations
 js/i18n.js              translations and locale formatting
 js/invoice.js           invoice drawing and sharing
+js/native.js            what changes inside the iPhone app (storage, files)
 js/app.js               screens and routing
-sw.js                   offline caching
+sw.js                   offline caching (web only)
 manifest.webmanifest    home-screen install metadata
 icons/                  app icons
+ios/                    the iPhone app's Xcode project
+capacitor.config.json   the iPhone app's name and bundle ID
+package.json            Capacitor, for building the iPhone app only
+tools/build-www.mjs     copies the web files into www/ for the iPhone app
 ```
 
-No build step, no dependencies, no framework. Edit a file and reload.
+The web app has no build step, no dependencies and no framework. Edit a file
+and reload. `package.json` exists only for building the iPhone app; nothing in
+`js/` imports from it.
 
 ## Shipping an update
 
@@ -204,10 +212,88 @@ Vietnamese screen. Please don't swap it back for the native input.
 
 A few things still come from the OS and cannot be translated by the page: the
 buttons in confirm and alert dialogs, the file picker used by Restore, and the
-on-screen keyboard. They follow the phone's own language setting.
+on-screen keyboard. They follow the phone's own language setting — except in
+the iPhone app, where Capacitor draws confirm and alert dialogs with English
+"Cancel" and "Ok" buttons whatever the language.
+
+## The iPhone app
+
+The iPhone app is the web app inside a native shell
+([Capacitor](https://capacitorjs.com)). It runs exactly the files in this
+repository; `js/native.js` is the only code that knows the difference, and it
+does nothing in a browser. Inside the app:
+
+- **Data is kept in native storage** (UserDefaults), with localStorage as a
+  working mirror. iOS may clear a web view's localStorage when the phone runs
+  low on space; native storage stays until the app is deleted, and is included
+  in iCloud and computer backups of the phone.
+- **Files go through the share sheet.** A web view cannot download, so the
+  invoice image, the backup and the CSV export open the iOS share sheet, where
+  *Save to Files*, AirDrop, Mail and chat apps all are. A backup only counts as
+  taken if the share sheet is completed, not closed.
+- **There is no service worker.** The app's files are inside the app, and
+  updates come from the App Store or TestFlight, so Settings shows that instead
+  of *Check for updates*.
+
+### Building it
+
+This needs a Mac with **Xcode 26 or later** and **Node 24 or later**.
+
+```sh
+npm install
+npm run ios         # copies the web files into www/ and syncs them into ios/
+npm run ios:open    # opens the project in Xcode
+```
+
+In Xcode, select the **App** target → **Signing & Capabilities** → choose your
+**Team** (your Apple Developer account). The bundle ID is
+`io.github.hallypg.rentals`, set in `capacitor.config.json`; change it there and
+in Xcode before the first upload if you want another, because it cannot be
+changed once the app is in App Store Connect. Plug in an iPhone, pick it as the
+run destination, and press Run.
+
+`npm run ios` must be run after every change to the web files, or the app
+keeps the copy from last time. `www/` and `ios/App/App/public/` are generated
+and not committed.
+
+### Getting it onto someone else's phone
+
+The simplest route for one person is **TestFlight internal testing**, which
+needs no App Review:
+
+1. In Xcode, set the run destination to *Any iOS Device*, then **Product →
+   Archive**, and in the Organizer **Distribute App → App Store Connect**.
+2. In [App Store Connect](https://appstoreconnect.apple.com), add the person
+   under **Users and Access** (any role will do), then add them as an internal
+   tester on the app's **TestFlight** tab.
+3. They install the **TestFlight** app from the App Store and accept the invite.
+
+A TestFlight build stops opening after 90 days, so upload a new one before
+then. Their data is kept across builds. For something permanent, submit the
+same build for App Store review instead.
+
+### Shipping an update to the app
+
+Bump the version in the three files as usual (see
+[Shipping an update](#shipping-an-update)), then in Xcode raise the **Build**
+number under the App target's **General** tab — App Store Connect refuses a
+build number it has seen before — run `npm run ios`, and archive and upload as
+above.
+
+### Moving from the home-screen app
+
+The home-screen app and the iPhone app keep separate storage; installing one
+does not move data from the other. In the home-screen app, **Settings → Save
+backup file**; then in the iPhone app, **Settings → Restore from backup** and
+pick that file.
+
+### Icons
+
+`python3 tools/make-icons.py --ios` redraws the app icon and launch screen into
+the Xcode asset catalog. The app icon is opaque and square; iOS rounds it.
 
 ## Adding cloud sync later
 
-The storage layer is confined to `State` in `js/store.js` — `load`, `save` and
-`replaceAll`. Syncing to a cloud drive or hosted database means changing those
-three functions and nothing else.
+The storage layer is confined to `State` in `js/store.js` — `hydrate`, `load`,
+`save`, `replaceAll` and `wipe`. Syncing to a cloud drive or hosted database
+means changing those functions and nothing else.

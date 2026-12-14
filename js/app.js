@@ -8,6 +8,7 @@ import {
 } from './store.js';
 import { renderInvoice, invoiceFilename, shareInvoice, invoiceText } from './invoice.js';
 import { t, setLang, getLang, detectLang, plural, LANGUAGES } from './i18n.js';
+import { isNative, shareFile } from './native.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch =>
@@ -964,7 +965,8 @@ function viewSettings() {
         <div class="row between">
           <span class="muted" style="font-weight:600">${esc(t('set.version', { v: APP_VERSION }))}</span>
         </div>
-        <button class="btn block" id="check-updates">${esc(t('set.checkUpdates'))}</button>
+        ${isNative ? `<p class="tiny" style="margin:0">${esc(t('set.storeUpdates'))}</p>`
+          : `<button class="btn block" id="check-updates">${esc(t('set.checkUpdates'))}</button>`}
       </div>
 
       <div class="eyebrow">${esc(t('set.danger'))}</div>
@@ -1026,7 +1028,7 @@ function viewSettings() {
         render();
       });
 
-      document.getElementById('check-updates').addEventListener('click', e => checkForUpdates(e.currentTarget));
+      document.getElementById('check-updates')?.addEventListener('click', e => checkForUpdates(e.currentTarget));
       document.getElementById('backup').addEventListener('click', backup);
       document.getElementById('csv2').addEventListener('click', exportCsv);
 
@@ -1060,8 +1062,7 @@ function viewSettings() {
       document.getElementById('wipe').addEventListener('click', () => {
         if (!confirm(t('set.confirmWipe'))) return;
         if (!confirm(t('set.confirmWipe2'))) return;
-        localStorage.removeItem('rmu.v1');
-        State.load();
+        State.wipe();
         applyLang(State.data.settings.lang);
         toast(t('set.wiped'));
         nav('#/units');
@@ -1078,7 +1079,9 @@ const notFound = () => ({
 
 /* ================= data export ================= */
 
-function download(name, text, type) {
+/* Resolves 'downloaded', 'shared' or 'cancelled'. */
+async function download(name, text, type) {
+  if (isNative) return shareFile(name, text);
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1088,17 +1091,27 @@ function download(name, text, type) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'downloaded';
 }
 
-function backup() {
+async function backup() {
   const stamp = new Date().toISOString().slice(0, 10);
-  download(`rental-backup-${stamp}.json`, JSON.stringify(State.data, null, 2), 'application/json');
+  let result;
+  try {
+    result = await download(`rental-backup-${stamp}.json`, JSON.stringify(State.data, null, 2), 'application/json');
+  } catch (err) {
+    console.error(err);
+    toast(t('set.exportFailed'));
+    return;
+  }
+  // A share sheet closed without saving is not a backup.
+  if (result === 'cancelled') return;
   State.data.lastBackupAt = new Date().toISOString();
   State.save();
   toast(t('set.backupSaved'));
 }
 
-function exportCsv() {
+async function exportCsv() {
   const s = State.data.settings;
   const cell = v => {
     const str = String(v ?? '');
@@ -1121,9 +1134,14 @@ function exportCsv() {
         b.waterPrev, b.waterCurr, c.waterUsed, b.waterRate, c.waterAmount,
         c.total].map(cell).join(',');
     });
-  download(`rental-history-${new Date().toISOString().slice(0, 10)}.csv`,
-    [head.map(cell).join(','), ...rows].join('\n'), 'text/csv');
-  toast(t('set.csvExported'));
+  try {
+    const result = await download(`rental-history-${new Date().toISOString().slice(0, 10)}.csv`,
+      [head.map(cell).join(','), ...rows].join('\n'), 'text/csv');
+    if (result !== 'cancelled') toast(t('set.csvExported'));
+  } catch (err) {
+    console.error(err);
+    toast(t('set.exportFailed'));
+  }
 }
 
 /* ================= router ================= */
@@ -1184,6 +1202,7 @@ function applyLang(code) {
   document.documentElement.lang = getLang();
 }
 
+await State.hydrate();
 State.load();
 
 /* First run: follow the phone's language, and start from conventions that
@@ -1251,7 +1270,8 @@ async function checkForUpdates(btn) {
   location.reload();
 }
 
-if ('serviceWorker' in navigator) {
+// The iPhone app is updated through the App Store and has no worker to run.
+if ('serviceWorker' in navigator && !isNative) {
   // Tracks whether a worker was already in charge, so the very first install
   // does not announce itself as an update while later ones do.
   let hadController = !!navigator.serviceWorker.controller;

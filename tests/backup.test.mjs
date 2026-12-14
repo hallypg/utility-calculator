@@ -72,6 +72,28 @@ await step('CSV exports every bill', async () => {
   if (!csv[0].includes('Elec used (kWh)')) throw new Error('header wrong: ' + csv[0]);
 });
 
+await step('erase everything really erases, and a later save does not bring it back', async () => {
+  // It once cleared storage but left every record in memory, still on screen,
+  // and the next save wrote them all back.
+  const saved = await page.evaluate(() => localStorage.getItem('rmu.v1'));
+  await page.goto(BASE + '/index.html#/settings', { waitUntil: 'networkidle' });
+  const accept = d => d.accept();
+  page.on('dialog', accept);
+  try {
+    await page.click('#wipe');
+    await page.waitForSelector('text=No units yet');
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    await page.evaluate(async () => (await import('./js/store.js')).State.save());
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('rmu.v1')));
+    if (after.units.length || after.bills.length) throw new Error('erased records were saved back');
+    if (lang !== 'en') throw new Error('language changed on erase: ' + lang);
+  } finally {
+    page.off('dialog', accept);
+    await page.evaluate(v => localStorage.setItem('rmu.v1', v), saved);
+    await page.reload({ waitUntil: 'networkidle' });
+  }
+});
+
 await step('wiping then restoring brings everything back', async () => {
   await page.evaluate(() => localStorage.removeItem('rmu.v1'));
   await page.goto(BASE + '/index.html#/units', { waitUntil: 'networkidle' });

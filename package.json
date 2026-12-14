@@ -1,0 +1,21 @@
+{
+  "name": "rental-utility-calculator",
+  "private": true,
+  "description": "Native iOS shell for the web app. The web app itself has no dependencies; these are only for building the iPhone app.",
+  "scripts": {
+    "www": "node tools/build-www.mjs",
+    "ios": "node tools/build-www.mjs && cap sync ios",
+    "ios:open": "cap open ios"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/preferences": "9.0.2",
+    "@capacitor/share": "9.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

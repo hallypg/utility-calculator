@@ -396,10 +396,13 @@ await step('invoice text copy is well formed', async () => {
 });
 
 await step('second month carries the opening readings', async () => {
+  // The month after the first bill, worked out rather than written in: the
+  // first bill is for last month, so any fixed month goes stale.
   await page.goto(BASE + '/index.html#/bill/' + await page.evaluate(async () => {
     const s = await import('./js/store.js');
-    return s.State.data.bills[0].unitId;
-  }) + '/2026-11');
+    const first = s.State.data.bills[0];
+    return `${first.unitId}/${s.shiftMonth(first.month, 1)}`;
+  }));
   await page.waitForSelector('#b-elecPrev');
   const ep = await page.inputValue('#b-elecPrev');
   const wp = await page.inputValue('#b-waterPrev');

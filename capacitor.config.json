@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.hallypg.rentals",
+  "appName": "Rentals",
+  "webDir": "www",
+  "backgroundColor": "#F5F6F8",
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Rentals"
+  }
+}

@@ -3,6 +3,7 @@
 
 import { State, compute, money, num, monthLabel, dueDate, fmtDate, invoiceNumber, rentMonth } from './store.js';
 import { t } from './i18n.js';
+import { isNative, shareFile } from './native.js';
 
 const W = 1080;
 const PAD = 88;
@@ -221,8 +222,14 @@ export function invoiceFilename(bill, unit) {
 }
 
 /* Share sheet where supported (so it goes straight into a chat thread),
-   otherwise fall back to a plain download. */
+   otherwise fall back to a plain download. The iPhone app always has a share
+   sheet, through the native plugin rather than the web's. */
 export async function shareInvoice(canvas, filename) {
+  if (isNative) {
+    const png = canvas.toDataURL('image/png').split(',')[1];
+    return shareFile(filename, png, { base64: true });
+  }
+
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Could not create the image');
 
