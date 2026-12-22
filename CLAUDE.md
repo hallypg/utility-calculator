@@ -131,6 +131,11 @@ visible there while every assertion passed.
   kills an app that adds a photo without it, and *Save Image* in the share sheet
   needs it as much as the Save to Photos button does. Its wording is translated
   in `InfoPlist.xcstrings`, not `js/i18n.js`, because iOS draws that prompt.
+- **Never commit a symlink that points outside Git.** Pages packs the whole
+  repository and fails on a link to nothing. One into `node_modules`, made by
+  `cap sync`, kept the live app on v51 while `main` moved on to v54, and the
+  push itself reported no problem. After pushing, check that the live
+  `version.json` has changed.
 - **The Capacitor CLI needs Node 24.** If the default `node` is older, run it as
   `npx -y node@24 node_modules/.bin/cap sync ios`. Nothing can build or run the
   Xcode project off a Mac; `tests/native.test.mjs` stands in for the shell.
