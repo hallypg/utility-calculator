@@ -38,6 +38,12 @@ const shell = () => {
           return { uri: `file:///var/mobile/Caches/${path}` };
         }
       },
+      Photos: {
+        saveImage: async ({ name, data }) => {
+          if (sessionStorage.getItem('__denyPhotos')) throw Object.assign(new Error('Photos access is off'), { code: 'DENIED' });
+          log('photo', { name, data });
+        }
+      },
       Share: {
         share: async opts => {
           log('share', { files: opts.files });
@@ -210,6 +216,37 @@ await step('the invoice image is shared as a PNG file', async () => {
   if (head !== '89504e470d0a1a0a') throw new Error('not a PNG: ' + head);
   fs.writeFileSync(SHOT + '/native-invoice.png', Buffer.from(file.data, 'base64'));
   if (share.files[0] !== 'file:///var/mobile/Caches/invoice-a1-2026-10.png') throw new Error('shared ' + JSON.stringify(share));
+});
+
+await step('the invoice image saves to Photos without the share sheet', async () => {
+  await clearLog();
+  await page.click('#save-photo');
+  await page.waitForSelector('.toast.show:has-text("Saved to Photos")');
+  const [photo] = await log('photo');
+  if (photo?.name !== 'invoice-a1-2026-10.png') throw new Error('file name ' + photo?.name);
+  const head = Buffer.from(photo.data, 'base64').subarray(0, 8).toString('hex');
+  if (head !== '89504e470d0a1a0a') throw new Error('not a PNG: ' + head);
+  if ((await log('share')).length) throw new Error('opened the share sheet as well');
+  if (await page.isVisible('#photo-denied')) throw new Error('claims access is off after saving');
+});
+
+await step('a refused Photos permission says how to turn it on', async () => {
+  await page.waitForSelector('.toast.show', { state: 'detached', timeout: 8000 });
+  await page.evaluate(() => sessionStorage.setItem('__denyPhotos', '1'));
+  await page.click('#save-photo');
+  await page.waitForSelector('#photo-denied', { state: 'visible' });
+  if (await page.$('.toast.show')) throw new Error('claimed something else: ' + await page.textContent('.toast'));
+  // "Visible" to the browser includes sitting behind the pinned bar.
+  const clear = await page.evaluate(() => {
+    const r = document.getElementById('photo-denied').getBoundingClientRect();
+    return r.bottom <= document.getElementById('actionbar').getBoundingClientRect().top
+      && r.top >= document.getElementById('topbar').getBoundingClientRect().bottom;
+  });
+  await page.screenshot({ path: SHOT + '/native-photo-denied.png' });
+  if (!clear) throw new Error('the message is hidden behind a bar');
+  await page.evaluate(() => sessionStorage.removeItem('__denyPhotos'));
+  await page.click('#save-photo');
+  await page.waitForSelector('#photo-denied', { state: 'hidden' });
 });
 
 await step('wiping clears native storage, so nothing comes back on relaunch', async () => {

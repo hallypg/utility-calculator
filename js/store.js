@@ -5,7 +5,7 @@
 import { locale, getLang, SHORT_MONTH, COMPACT_MONTH, SHORT_DATE, DAY_MONTH } from './i18n.js';
 import { isNative, nativeRead, nativeWrite } from './native.js';
 
-export const APP_VERSION = 'v53';
+export const APP_VERSION = 'v54';
 
 const STORAGE_KEY = 'rmu.v1';
 

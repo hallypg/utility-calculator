@@ -127,6 +127,10 @@ visible there while every assertion passed.
 - **A file leaves the iPhone app through the share sheet, and closing the
   sheet is not a save.** `shareFile` resolves `'cancelled'` for that; the
   backup must not record itself as taken then.
+- **Don't remove `NSPhotoLibraryAddUsageDescription` from `Info.plist`.** iOS
+  kills an app that adds a photo without it, and *Save Image* in the share sheet
+  needs it as much as the Save to Photos button does. Its wording is translated
+  in `InfoPlist.xcstrings`, not `js/i18n.js`, because iOS draws that prompt.
 - **The Capacitor CLI needs Node 24.** If the default `node` is older, run it as
   `npx -y node@24 node_modules/.bin/cap sync ios`. Nothing can build or run the
   Xcode project off a Mac; `tests/native.test.mjs` stands in for the shell.

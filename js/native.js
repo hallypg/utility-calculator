@@ -61,3 +61,20 @@ export async function shareFile(name, data, { base64 = false } = {}) {
     throw err;
   }
 }
+
+/* ---------- photos ----------
+   Our own plugin, in ios/App/App/PhotosPlugin.swift. It asks for permission to
+   add photos and nothing more. Resolves 'saved', or 'denied' when the user has
+   turned that permission down: iOS asks once, so only Settings can undo it. */
+
+export async function savePhoto(name, base64) {
+  const photos = plugin('Photos');
+  if (!photos) throw new Error('Saving to Photos is not available');
+  try {
+    await photos.saveImage({ name, data: base64 });
+    return 'saved';
+  } catch (err) {
+    if (err?.code === 'DENIED') return 'denied';
+    throw err;
+  }
+}

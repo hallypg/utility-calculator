@@ -1,0 +1,13 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Rentals saves invoice images to your Photos when you ask it to. It cannot see your other photos." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Rentals lưu ảnh hóa đơn vào ứng dụng Ảnh khi bạn yêu cầu. Ứng dụng không thể xem các ảnh khác của bạn." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

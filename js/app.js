@@ -6,7 +6,7 @@ import {
   togglePaid, isPaid, APP_VERSION,
   billingMonth, rentMonth, lastBill, outstanding, awaitingBill, fmtDayMonth
 } from './store.js';
-import { renderInvoice, invoiceFilename, shareInvoice, invoiceText } from './invoice.js';
+import { renderInvoice, invoiceFilename, shareInvoice, saveInvoicePhoto, invoiceText } from './invoice.js';
 import { t, setLang, getLang, detectLang, plural, LANGUAGES } from './i18n.js';
 import { isNative, shareFile } from './native.js';
 
@@ -800,6 +800,10 @@ function viewInvoice(billId) {
         ${s.invoiceNote ? `<div class="paybox"><span class="t">${esc(t('invoice.howToPay'))}</span>${esc(s.invoiceNote)}</div>` : ''}
       </div>
 
+      ${isNative ? `
+      <button class="btn block" id="save-photo">${ICON.down} ${esc(t('invoice.savePhoto'))}</button>
+      <div class="banner info" id="photo-denied" role="alert" style="margin-top:12px" hidden>${ICON.warn}<span>${esc(t('invoice.photoDenied'))}</span></div>` : ''}
+
       <details style="margin-top:4px">
         <summary class="tiny" style="cursor:pointer;padding:8px 6px">${esc(t('invoice.copy'))}</summary>
         <button class="btn block" id="copy-text" style="margin-top:8px">${ICON.copy} ${esc(t('invoice.copy'))}</button>
@@ -839,6 +843,25 @@ function viewInvoice(billId) {
         } catch (err) {
           console.error(err);
           toast(t('invoice.shareFailed'));
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('save-photo')?.addEventListener('click', async e => {
+        if (!canvas) return;
+        const btn = e.currentTarget;
+        const denied = document.getElementById('photo-denied');
+        btn.disabled = true;
+        try {
+          const result = await saveInvoicePhoto(canvas, invoiceFilename(bill, u));
+          denied.hidden = result !== 'denied';
+          // It opens below the button, where the pinned bar would cover it.
+          if (result === 'denied') denied.scrollIntoView({ block: 'center' });
+          if (result === 'saved') toast(t('invoice.photoSaved'));
+        } catch (err) {
+          console.error(err);
+          toast(t('invoice.photoFailed'));
         } finally {
           btn.disabled = false;
         }

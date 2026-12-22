@@ -1,6 +1,6 @@
 /* Caches the app shell so it opens with no connection at all.
    Bump CACHE when any shell file changes. */
-const CACHE = 'rental-utility-v53';
+const CACHE = 'rental-utility-v54';
 
 const SHELL = [
   './',

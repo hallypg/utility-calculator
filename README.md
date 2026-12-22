@@ -232,6 +232,9 @@ does nothing in a browser. Inside the app:
   invoice image, the backup and the CSV export open the iOS share sheet, where
   *Save to Files*, AirDrop, Mail and chat apps all are. A backup only counts as
   taken if the share sheet is completed, not closed.
+- **Invoices can go straight to Photos.** *Save to Photos* on the invoice screen
+  uses a small plugin of our own, `ios/App/App/PhotosPlugin.swift`. It asks only
+  to add photos, never to see them.
 - **There is no service worker.** The app's files are inside the app, and
   updates come from the App Store or TestFlight, so Settings shows that instead
   of *Check for updates*.
