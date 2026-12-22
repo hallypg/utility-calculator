@@ -226,7 +226,8 @@ does nothing in a browser. Inside the app:
 - **Data is kept in native storage** (UserDefaults), with localStorage as a
   working mirror. iOS may clear a web view's localStorage when the phone runs
   low on space; native storage stays until the app is deleted, and is included
-  in iCloud and computer backups of the phone.
+  in iCloud and computer backups of the phone. Each save is counted, and at
+  launch the copy saved last wins.
 - **Files go through the share sheet.** A web view cannot download, so the
   invoice image, the backup and the CSV export open the iOS share sheet, where
   *Save to Files*, AirDrop, Mail and chat apps all are. A backup only counts as

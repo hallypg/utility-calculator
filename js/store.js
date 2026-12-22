@@ -5,7 +5,7 @@
 import { locale, getLang, SHORT_MONTH, COMPACT_MONTH, SHORT_DATE, DAY_MONTH } from './i18n.js';
 import { isNative, nativeRead, nativeWrite } from './native.js';
 
-export const APP_VERSION = 'v52';
+export const APP_VERSION = 'v53';
 
 const STORAGE_KEY = 'rmu.v1';
 
@@ -22,22 +22,31 @@ const DEFAULT_SETTINGS = {
   invoiceNote: ''
 };
 
-const blank = () => ({ version: 1, settings: { ...DEFAULT_SETTINGS }, units: [], bills: [], lastBackupAt: null });
+/* rev counts saves. In the iPhone app two copies are kept, and it tells which
+   one was saved last (see hydrate). */
+const blank = () => ({ version: 1, rev: 0, settings: { ...DEFAULT_SETTINGS }, units: [], bills: [], lastBackupAt: null });
+
+/* A copy that cannot be read counts as older than any that can. */
+const revOf = text => {
+  try { return Number(JSON.parse(text).rev) || 0; } catch { return -1; }
+};
 
 export const State = {
   data: blank(),
 
-  /* In the iPhone app, bring the native copy into localStorage before load().
-     The native copy wins: it is the one iOS cannot clear. If only the mirror
-     holds data, it is the newer one and is copied across instead. */
+  /* In the iPhone app, settle on one copy before load(). Each save reaches
+     localStorage at once and the native copy a moment later, and iOS may clear
+     localStorage, so either can be the behind one. The copy saved last wins,
+     and is written over the other. */
   async hydrate() {
     if (!isNative) return;
     try {
       const kept = await nativeRead(STORAGE_KEY);
-      if (kept !== null) localStorage.setItem(STORAGE_KEY, kept);
-      else {
-        const mirror = localStorage.getItem(STORAGE_KEY);
-        if (mirror !== null) await nativeWrite(STORAGE_KEY, mirror);
+      const mirror = localStorage.getItem(STORAGE_KEY);
+      if (mirror !== null && (kept === null || revOf(mirror) > revOf(kept))) {
+        await nativeWrite(STORAGE_KEY, mirror);
+      } else if (kept !== null) {
+        localStorage.setItem(STORAGE_KEY, kept);
       }
     } catch (err) {
       console.error('Could not read the native copy', err);
@@ -59,6 +68,7 @@ export const State = {
     const base = blank();
     return {
       version: 1,
+      rev: Number(d.rev) || 0,
       settings: pickSettings(d.settings),
       units: (Array.isArray(d.units) ? d.units : []).map(migrateUnit),
       bills: (Array.isArray(d.bills) ? d.bills : []).map(migrateBill),
@@ -68,6 +78,7 @@ export const State = {
 
   save() {
     try {
+      this.data.rev = (Number(this.data.rev) || 0) + 1;
       const text = JSON.stringify(this.data);
       localStorage.setItem(STORAGE_KEY, text);
       nativeWrite(STORAGE_KEY, text);
@@ -80,7 +91,10 @@ export const State = {
   },
 
   replaceAll(d) {
+    // A backup may carry an old count; never go back below the current one.
+    const rev = this.data.rev;
     this.data = this.migrate(d);
+    this.data.rev = Math.max(rev, this.data.rev);
     this.save();
   },
 
@@ -89,10 +103,10 @@ export const State = {
      records stayed on screen and the next save wrote them all back. The
      language stays for this session; the next launch detects it afresh. */
   wipe() {
-    const lang = this.data.settings.lang;
+    const { rev, settings: { lang } } = this.data;
     localStorage.removeItem(STORAGE_KEY);
     nativeWrite(STORAGE_KEY, null);
-    this.data = blank();
+    this.data = { ...blank(), rev };
     this.data.settings.lang = lang;
     return this.data;
   }

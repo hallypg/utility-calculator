@@ -107,15 +107,40 @@ await step('data survives iOS clearing the web view storage', async () => {
   if (!mirror || !mirror.includes('"B2"')) throw new Error('mirror was not refilled from native storage');
 });
 
-await step('native storage wins over a stale mirror', async () => {
-  await page.evaluate(s => {
-    const p = JSON.parse(sessionStorage.getItem('__prefs'));
-    p['rmu.v1'] = JSON.stringify(s);
+// Put one copy in native storage and another in the mirror, then relaunch.
+const relaunchWith = async (native, mirror) => {
+  await page.evaluate(([n, m]) => {
+    const p = JSON.parse(sessionStorage.getItem('__prefs') || '{}');
+    p['rmu.v1'] = JSON.stringify(n);
     sessionStorage.setItem('__prefs', JSON.stringify(p));
-  }, seed);
+    localStorage.setItem('rmu.v1', JSON.stringify(m));
+  }, [native, mirror]);
   await page.reload({ waitUntil: 'networkidle' });
+};
+const named = (label, rev) => ({ ...seed, rev, units: [{ ...seed.units[0], label }], bills: [] });
+
+await step('a save that never reached native storage is not undone at launch', async () => {
+  // Killed between the two writes: the mirror has the edit, native does not.
+  await relaunchWith(named('OLD', 7), named('NEW', 8));
+  const labels = await units();
+  if (JSON.stringify(labels) !== '["NEW"]') throw new Error('the last edit was lost: ' + JSON.stringify(labels));
+  if (!(await prefs())['rmu.v1'].includes('"NEW"')) throw new Error('native storage was not caught up');
+});
+
+await step('native storage wins over a stale mirror', async () => {
+  await relaunchWith({ ...seed, rev: 20 }, named('STALE', 19));
   const labels = await units();
   if (JSON.stringify(labels) !== '["A1"]') throw new Error('loaded the mirror instead: ' + JSON.stringify(labels));
+});
+
+await step('restoring an old backup still counts as the newest save', async () => {
+  const revs = await page.evaluate(async s => {
+    const { State } = await import('./js/store.js');
+    const before = State.data.rev;
+    State.replaceAll({ ...s, rev: 1 });
+    return { before, after: State.data.rev };
+  }, seed);
+  if (!(revs.after > revs.before)) throw new Error('went back: ' + JSON.stringify(revs));
 });
 
 await step('no service worker is registered in the app', async () => {

@@ -113,8 +113,10 @@ visible there while every assertion passed.
   Every module is loaded by `import`, so one missing from the cache breaks the
   whole web app offline while working fine online.
 - **Never touch `localStorage` directly; go through `State`.** In the iPhone
-  app the lasting copy is native storage, and `State.hydrate` copies it back
-  over localStorage at every launch. Erase-everything once called
+  app the lasting copy is native storage, and `State.hydrate` settles the two at
+  every launch: the one with the higher `rev` (a count of saves) wins. `rev`
+  must only ever go up, including across a restore or an erase, or an older copy
+  can beat a newer one. Erase-everything once called
   `localStorage.removeItem` itself, which in the app would have brought every
   record back on the next launch. It also left the records in memory, so even
   on the web they stayed on screen and the next save wrote them back.
